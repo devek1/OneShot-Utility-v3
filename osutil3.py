@@ -172,7 +172,7 @@ def restart_game():  # Force closes OneShot.exe and reopens it
     else:
         if not data[0][1]:
             subprocess.Popen("./_______")
-        env = {**os.environ, "LD_PRELOAD": "/usr/lib/obs_glcapture/libobs_glcapture.so", "OBS_VKCAPTURE": "1"}
+        env = {**os.environ, "LD_PRELOAD": f"/usr/lib/obs_glcapture/libobs_glcapture.so:{os.environ.get("LD_PRELOAD")}", "OBS_VKCAPTURE": "1"}
         subprocess.Popen("./steamshim",env=env)
     #os.startfile(check_steamshim().split("steamshim")[0] + r"\oscut.lnk")
 
