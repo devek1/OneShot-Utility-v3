@@ -168,7 +168,9 @@ def restart_game():  # Force closes OneShot.exe and reopens it
     os.chdir(str(check_steamshim().split("steamshim")[0]))
 
     if os.name == "nt":
-        os.startfile(".\\steamshim.exe")
+        if not data[0][1]:
+            subprocess.Popen(".\\_______.exe")
+        subprocess.Popen(".\\steamshim.exe")
     else:
         if not data[0][1]:
             subprocess.Popen("./_______")
