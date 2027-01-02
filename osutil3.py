@@ -1,3 +1,4 @@
+#!/usr/bin/env python
 import shutil, sys, glob, tkinter, psutil, zipfile, signal, json, subprocess, os
 from ast import Index
 from os import listdir
@@ -9,26 +10,40 @@ from rubymarshal.reader import load as rb_load
 from rubymarshal.writer import write as rb_write
 from tkinter.messagebox import showinfo as msgbox, showwarning as warnbox
 from tkinter.filedialog import askopenfilename as openfile, asksaveasfilename as savefile
-if os.name == "nt":
-    import winreg
 
 # Frame and variable assignments
 root, delmode, autoload, autobutton, savesdict = Tk(), False, False, tkinter.IntVar(), {}
 if os.name == "nt":
-    savepath = os.path.join(os.environ["APPDATA"], 'Oneshot')
-elif "XDG_DATA_HOME" in os.environ:
-    savepath = os.path.join(os.environ["XDG_DATA_HOME"], 'Oneshot')
+    default_game_path = Path("C:/Program Files (x86)/Steam/steamapps/common/OneShot/steamshim.exe")
+    savepath = Path(os.environ["APPDATA"])/'Oneshot'
 else:
-    savepath = os.path.join(os.path.expanduser('~'), '.local', 'share', "Oneshot")
+    default_game_path = Path.home()/".steam/steam/steamapps/common/OneShot/steamshim"
+    if "XDG_DATA_HOME" in os.environ:
+        savepath = Path(os.environ["XDG_DATA_HOME"])/'Oneshot'
+    else:
+        savepath = Path.home()/'.local/share/Oneshot'
 
 
 root.resizable(False, False)
 root.rowconfigure(0, weight=1)
 root.columnconfigure(0, weight=1)
 root.title("OneShot Utility v3.4")
-customsavepath = os.path.join(savepath, "customsaves")
-customsavejsonpath = os.path.join(savepath, "customsaves.json")
-psettings_path = os.path.join(savepath, 'p-settings.dat')
+customsavepath = savepath/"customsaves"
+customsavejsonpath = savepath/"customsaves.json"
+psettings_path = savepath/'p-settings.dat'
+tr_permswitches = [False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False]
+tr_permvars = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+ngplus_permswitches = [False, True, False, True, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False]
+ngplus_permvars = [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+if os.name == "nt":
+    import winreg
+    reg_key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders")
+    documents_path = Path(winreg.QueryValueEx(reg_key, "Personal")[0])
+    winreg.CloseKey(reg_key)
+elif "XDG_DOCUMENTS_DIR" in os.environ:
+    documents_path = Path(os.environ["XDG_DOCUMENTS_DIR"])
+else:
+    documents_path = Path.home()/"Documents"
 #root.iconbitmap(os.path.join(getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__))), "ico", "icon.ico"))
 root.iconphoto(False, tkinter.PhotoImage(file=os.path.join(getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__))), "ico", "icon.png")))
 
@@ -43,47 +58,47 @@ infolabel = (ttk.Label(mainframe, relief='sunken', text="OneShot Utility v3.4", 
 infolabel.grid(sticky="nsew", columnspan=2)
 
 safecode = ttk.Label(mainframe, text="000000", font=('System', 40))
-safecode.grid(row=7, column=0, columnspan=2, rowspan=2)
+safecode.grid(row=8, column=0, columnspan=2, rowspan=2)
 
 clovercheck = ttk.Label(mainframe, text="Clover: idk", font=('System', 20))
-clovercheck.grid(row=9, column=0, columnspan=2, rowspan=1, sticky="n")
+clovercheck.grid(row=10, column=0, columnspan=2, rowspan=1, sticky="n")
 
 namebox = ttk.Entry(mainframe, width=16)
 namebox.grid(row=4, column=1, columnspan=1, rowspan=1)
 
 
 def check_psettings():  # Checks to see if p-settings.dat exists, which is required for the utility to function
-    if not os.path.exists(psettings_path):
+    if not psettings_path.exists():
         warnbox("Error", "p-settings.dat not found. Ensure you have run OneShot at least once.")
         sys.exit()
 
-def check_steamshim():  # Checks to see if steamshim.exe exists in expected path, prompts user for location otherwise
-    if os.path.exists(os.path.join(savepath, "steamshimlocation.txt")):
-        return open(os.path.join(savepath, "steamshimlocation.txt"), "r").readline()
-    elif os.name == "nt" and os.path.exists(r"C:\Program Files (x86)\Steam\steamapps\common\OneShot\steamshim.exe"):
-        return r"C:\Program Files (x86)\Steam\steamapps\common\OneShot\steamshim.exe"
-    elif os.name == "posix" and os.path.exists(f'{os.path.expanduser("~")}/.steam/steam/steamapps/common/OneShot/steamshim'):
-        return f'{os.path.expanduser("~")}/.steam/steam/steamapps/common/OneShot/steamshim'
+def check_steamshim():  # Checks to see if steamshim exists in expected path, prompts user for location otherwise
+    if (savepath/"steamshimlocation.txt").exists():
+        return Path((savepath/"steamshimlocation.txt").open("r").readline())
+    elif default_game_path.exists():
+        return default_game_path
     else:
         msgbox("Error",
                "steamshim.exe not found. Please locate steamshim.exe in your OneShot installation folder.\n\n"
                "Note that this is typically located in C:/Program Files (x86)/Steam/steamapps/common/OneShot")
         shorttargetbase = openfile(filetypes=[("Steamshim file", "steamshim*"),("Windows EXE file",".exe")])
-        with open(os.path.join(savepath, "steamshimlocation.txt"), "w+") as steamshimloc:
-            steamshimloc.write(shorttargetbase)
-        return shorttargetbase
+        if shorttargetbase != "":
+            with (savepath/"steamshimlocation.txt").open("w+") as steamshimloc:
+                steamshimloc.write(shorttargetbase)
+        return Path(shorttargetbase)
 
 
 def autoload_toggle(change):  # When called, globally toggles the state of autoloading via checking for an empty .txt file
-    if os.path.exists(os.path.join(savepath, "loadstate.txt")):
+    loadstatepath = savepath/"loadstate.txt"
+    if loadstatepath.exists():
         if change == 1:
-            os.remove(os.path.join(savepath, "loadstate.txt"))
+            loadstatepath.unlink()
             infolabel["text"] = "Auto-load on save select: off"
             return
         return True
     else:
         if change == 1:
-            open(os.path.join(savepath, "loadstate.txt"), "x")
+            loadstatepath.touch()
             infolabel["text"] = "Auto-load on save select: on"
             return
         return False
@@ -92,7 +107,7 @@ def autoload_toggle(change):  # When called, globally toggles the state of autol
 if autoload_toggle(0): autobutton.set(1)
 elif not autoload_toggle(0): autobutton.set(0)
 loadbtn = ttk.Checkbutton(mainframe, text="Close/Open game on save load?", command=lambda: autoload_toggle(1), onvalue=1, offvalue=0, padding="0 5 0 0", variable=autobutton)
-loadbtn.grid(row=6, column=0, columnspan=2)
+loadbtn.grid(row=7, column=0, columnspan=2)
 
 
 def make_basebutton(txt, cmd, clm, row):  # Creates buttons used for basic functions
@@ -100,13 +115,13 @@ def make_basebutton(txt, cmd, clm, row):  # Creates buttons used for basic funct
 
 
 def set_psettings(pdata):  # Function to edit p-settings.dat
-    with open(psettings_path, "wb") as psettings:
+    with psettings_path.open("wb") as psettings:
         for d in pdata:
             rb_write(psettings, d)
 
 
 def get_psettings():  # Function to read p-settings.dat
-    with open(psettings_path, 'rb') as psettings:
+    with psettings_path.open('rb') as psettings:
         s = [rb_load(psettings), rb_load(psettings), rb_load(psettings)]
         return s
 
@@ -132,7 +147,7 @@ def delete_mode(state):  # Toggles "delete mode" which determines if custom save
 
 
 def set_playername():  # Changes the player's name by editing p-settings.dat
-    if check_program("oneshot.exe") or check_program("oneshot"):
+    if check_program("oneshot"):
         return
     name = namebox.get().strip()
     if len(name) == 0:
@@ -147,7 +162,7 @@ def set_playername():  # Changes the player's name by editing p-settings.dat
 
 def check_program(prog):  # Checks to see if the specified program (oneshot.exe or ______.exe) is running
     for proc in psutil.process_iter():
-        if proc.name() == prog:
+        if proc.name() == (f'{prog}.exe' if os.name == "nt" else prog):
             return True
     return False
     """cmd = 'tasklist /fi "imagename eq {}"'.format(prog)
@@ -162,43 +177,51 @@ def about():  # Displays info about the program
     delete_mode(False)
 
 
-def restart_game():  # Force closes OneShot.exe and reopens it
-    for proc in (process for process in psutil.process_iter() if process.name() == "oneshot.exe" or process.name() == "oneshot" or process.name() == "_______" or process.name() == "_______.exe"):
-        proc.kill()
-    os.chdir(str(check_steamshim().split("steamshim")[0]))
+def restart_game(close_if_open):  # Force closes OneShot and clover program. Reopens OneShot, and if doing Any% also reopens clover program
+    for proc in (process for process in psutil.process_iter() if process.name() == ("oneshot.exe" if os.name == "nt" else "oneshot")):
+        if close_if_open and proc.is_running():
+            proc.kill()
+        elif proc.is_running():
+            return
+    os.chdir(check_steamshim().parent)
 
     if os.name == "nt":
-        if not data[0][1]:
-            subprocess.Popen(".\\_______.exe")
-        subprocess.Popen(".\\steamshim.exe")
+        (documents_path/"My Games/Oneshot/save_progress.oneshot").unlink(True)
+        subprocess.Popen("./steamshim.exe")
     else:
-        if not data[0][1]:
-            subprocess.Popen("./_______")
+        (documents_path/"Oneshot/save_progress.oneshot").unlink(True)
         env = {**os.environ, "LD_PRELOAD": f"/usr/lib/obs_glcapture/libobs_glcapture.so:{os.environ.get("LD_PRELOAD")}", "OBS_VKCAPTURE": "1"}
         subprocess.Popen("./steamshim",env=env)
-    #os.startfile(check_steamshim().split("steamshim")[0] + r"\oscut.lnk")
 
 
 def game_reset(reset_type):  # Resets the game to the specified state
     delete_mode(False)
-    data[0][9] = False
-    try: os.remove(os.path.join(savepath, "save.dat"))
-    except FileNotFoundError: pass
+    (savepath/"save.dat").unlink(True)
 
     if reset_type == "full":
-        data[0][1] = False
+        data[0] = tr_permswitches
+        data[1] = tr_permvars
         if not autoload_toggle(0):
             infolabel["text"] = "Game reset to Any%"
         else:
             infolabel["text"] = "Any% run reset"
-            restart_game()
+            for proc in (process for process in psutil.process_iter() if process.name() == ("_______.exe" if os.name == "nt" else "_______")):
+                if proc.is_running():
+                    proc.kill()
+            os.chdir(check_steamshim().parent)
+            subprocess.Popen("./_______.exe" if os.name == "nt" else "./_______")
+            restart_game(True)
     elif reset_type == "sol":
-        data[0][1] = True
+        data[0] = ngplus_permswitches
+        data[1] = ngplus_permvars
         if not autoload_toggle(0):
             infolabel["text"] = "Game reset to NG+"
         else:
             infolabel["text"] = "NG+ run reset"
-            restart_game()
+            for proc in (process for process in psutil.process_iter() if process.name() == ("_______.exe" if os.name == "nt" else "_______")):
+                if proc.is_running():
+                    proc.kill()
+            restart_game(True)
     set_psettings(data)
 
 
@@ -233,8 +256,8 @@ def export_saves():  # Exports current saves into a .zip savepack which can be i
         savepack_loc = savefile(filetypes=[("Zip Archives", ".zip")])
         with ZipFile(savepack_loc + ".zip", "w") as zip_obj:
             saveslist = glob.glob(f"{customsavepath}*")
-            src = Path(savepath)
-            file = Path(os.path.join(savepath,"customsaves.json"))
+            src = savepath
+            file = customsavejsonpath
             for i in saveslist:
                 zip_obj.write(i, arcname=Path(i).relative_to(src))
             zip_obj.write(file, arcname=file.relative_to(src))
@@ -247,13 +270,12 @@ def new_custom_save():  # Creates a new custom save, creating pathing if necessa
     delete_mode(False)
     msgbox("New Save", "Please select a valid .dat save file to use.\n\n"
                        "Note that invalid .dat files will be nonfunctional.")
-    newsavepath = openfile(filetypes=[("Save Files", ".dat")])
+    newsavepath = Path(openfile(filetypes=[("Save Files", ".dat")]))
 
-    if not os.path.exists(customsavepath):
-        os.makedirs(customsavepath)
-    if os.path.exists(customsavepath + newsavepath.split("/")[-1]) and newsavepath.split("/")[-1].endswith(".dat"):
+    customsavepath.mkdir(exist_ok=True)
+    if (customsavepath / newsavepath.name).exists():
         warnbox("Error", "Custom saves folder already contains " +
-                str(newsavepath.split("/")[-1]) + " Rename your chosen .dat file and retry.")
+                str(newsavepath.name) + " Rename your chosen .dat file and retry.")
         return
     elif newsavepath != '':
         customname = tkinter.simpledialog.askstring("New Custom Save", "Enter a name for this custom save.")
@@ -268,12 +290,12 @@ def new_custom_save():  # Creates a new custom save, creating pathing if necessa
     elif customname.startswith(' ') or customname.endswith(' ') or customname == "":
         warnbox("Error", "Custom name cannot begin or end with an empty character.")
         return
-    elif os.path.exists(customsavepath + str(customname) + ".dat"):
+    elif customsavepath / customname+".dat":
         warnbox("Error", "Custom name is already in use.")
         return
 
     shutil.copy(newsavepath, customsavepath)
-    os.rename(customsavepath + str(newsavepath.split("/")[-1]), customsavepath + customname + ".dat")
+    os.rename(customsavepath / newsavepath.name, customsavepath / customname + ".dat")
     column_override = str(f'{len(savesdict):02d}'[0])
     infolabel["text"] = f"New save created: {customname}"
 
@@ -295,12 +317,9 @@ def set_save(newsave):  # Called when a save button is pressed, can either load 
     if not delmode:
         delete_mode(False)
         infolabel["text"] = f"Game save set to: {newsave}"
-        shutil.copy(os.path.join(customsavepath, newsave + ".dat"), savepath)
-        if os.path.exists(savepath + "/" + "save.dat"):
-            os.remove(savepath + "/save.dat")
-        os.rename(savepath + "/" + newsave + ".dat", savepath + "/save.dat")
+        (customsavepath/(newsave+".dat")).copy(savepath/"save.dat")
         if autoload_toggle(0):
-            restart_game()
+            restart_game(True)
 
     else:
         infolabel["text"] = "DELETE MODE: Choose a save to remove"
@@ -314,7 +333,7 @@ def set_save(newsave):  # Called when a save button is pressed, can either load 
                 else:
                     savesdict[str(int(i))] = savesdict[str(int(i) + 1)]
 
-        os.remove(customsavepath + newsave + ".dat")
+        (customsavepath/(newsave+'.dat')).unlink(True)
         if len(os.listdir(customsavepath)) == 0:
             savesdict.clear()
 
@@ -329,10 +348,10 @@ def set_save(newsave):  # Called when a save button is pressed, can either load 
 
 
 def check_for_saves():  # Updates custom save list when the program is opened, or other relevant functions are called
-    if os.path.exists(customsavejsonpath):
-        if os.path.getsize(customsavejsonpath) > 1:
+    if customsavejsonpath.exists():
+        if customsavejsonpath.stat().st_size > 1:
             savesdict.clear()
-            with open(customsavejsonpath) as csjson:
+            with customsavejsonpath.open() as csjson:
                 savesdict.update(json.load(csjson))
 
             for i in range(len(savesdict)):
@@ -347,22 +366,14 @@ def check_for_saves():  # Updates custom save list when the program is opened, o
 
 def check_safe():  # Checks DOCUMENT.oneshot.txt every two seconds, located via windows registry entries
     try:
-        if os.name == "nt":
-            reg_key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders")
-            documents_path = winreg.QueryValueEx(reg_key, "Personal")[0] + r"\DOCUMENT.oneshot.txt"
-            winreg.CloseKey(reg_key)
-        elif "XDG_DOCUMENTS_DIR" in os.environ:
-            documents_path = os.path.join(os.environ["XDG_DOCUMENTS_DIR"], "DOCUMENT.oneshot.txt")
-        else:
-            documents_path = os.path.join(os.path.expanduser('~'), "Documents", "DOCUMENT.oneshot.txt")
-        with open(documents_path, 'r', encoding='utf8') as safe_doc:
+        with open(documents_path/"DOCUMENT.oneshot.txt", 'r', encoding='utf8') as safe_doc:
             safe_data = safe_doc.readlines()
             safecode["text"] = safe_data[len(safe_data)-1].split()[-1]
 
     except FileNotFoundError:
         safecode["text"] = "000000"
 
-    if check_program("_______.exe") or check_program("_______"):
+    if check_program("_______"):
         clovercheck["text"] = "Clover: Yes"
     else:
         clovercheck["text"] = "Clover: No"
@@ -378,17 +389,12 @@ make_basebutton("Delete Save", lambda: delete_mode(True), 1, 3)
 make_basebutton("Set Player Name:", lambda: set_playername(), 0, 4)
 make_basebutton("Import Saves", lambda: import_saves(), 0, 5)
 make_basebutton("Export Saves", lambda: export_saves(), 1, 5)
+make_basebutton("Reload Game", lambda: restart_game(False), 0, 6)
 aboutbtn = ttk.Button(mainframe, width=3, text="?", command=lambda: about())
 aboutbtn.grid(row=0, column=1, sticky='e')
 
 
 # Various function calls and variable assignments
-if os.name == "nt":
-    from win32com.client import Dispatch
-    shell = Dispatch('WScript.Shell')
-    shortcut = shell.CreateShortCut(check_steamshim().split("steamshim.exe")[0] + r"\oscut.lnk")
-    shortcut.Targetpath = check_steamshim()
-    shortcut.save()
 data = get_psettings()
 check_safe()
 get_playername()
